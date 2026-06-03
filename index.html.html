@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Free Voice to Text</title>
+    <!-- Tailwind CSS for a modern, beautiful mobile UI -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        .pulse { animation: pulse 1.5s infinite; }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between p-4 antialiased">
+
+    <!-- Top Bar -->
+    <header class="w-full max-w-md mx-auto text-center py-4">
+        <h1 class="text-2xl font-bold tracking-tight text-indigo-600">Voice Notes</h1>
+        <p class="text-xs text-slate-500 mt-1">100% Free • Multi-language • Private</p>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="w-full max-w-md mx-auto flex-1 flex flex-col justify-center my-4 space-y-4">
+        
+        <!-- Language Selector -->
+        <div class="flex items-center justify-between bg-white px-4 py-2.5 rounded-2xl shadow-xs border border-slate-100">
+            <label for="langSelect" class="text-sm font-medium text-slate-600">Language:</label>
+            <select id="langSelect" class="text-sm font-semibold bg-transparent text-indigo-600 focus:outline-hidden cursor-pointer">
+                <option value="en-US">English (US)</option>
+                <option value="en-IN">English (India)</option>
+                <option value="hi-IN">Hindi (हिंदी)</option>
+                <option value="ta-IN">Tamil (தமிழ்)</option>
+                <option value="te-IN">Telugu (తెలుగు)</option>
+                <option value="bn-IN">Bengali (বাংলা)</option>
+                <option value="ur-PK">Urdu (اردو)</option>
+            </select>
+        </div>
+
+        <!-- Text Output Box -->
+        <div class="relative flex-1 min-h-[250px] bg-white rounded-3xl p-5 shadow-xs border border-slate-100 flex flex-col">
+            <textarea id="textbox" 
+                class="w-full flex-1 resize-none focus:outline-hidden text-base leading-relaxed text-slate-700 placeholder-slate-400"
+                placeholder="Your speech will appear here in real-time..."></textarea>
+            
+            <!-- Status Indicator -->
+            <div id="status" class="text-xs font-medium text-slate-400 mt-2 flex items-center gap-1.5">
+                <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+                <span id="statusText">Ready</span>
+            </div>
+        </div>
+
+        <!-- Quick Action Row -->
+        <div class="grid grid-cols-2 gap-3">
+            <button id="copyBtn" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-3 px-4 rounded-2xl active:scale-98 transition text-sm flex items-center justify-center gap-2 cursor-pointer">
+                Copy Text
+            </button>
+            <button id="clearBtn" class="bg-red-50 hover:bg-red-100 text-red-600 font-medium py-3 px-4 rounded-2xl active:scale-98 transition text-sm cursor-pointer">
+                Clear
+            </button>
+        </div>
+    </main>
+
+    <!-- Bottom Control Bar -->
+    <footer class="w-full max-w-md mx-auto pb-4 flex justify-center">
+        <button id="recordBtn" class="w-20 h-20 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-full shadow-lg flex items-center justify-center transition cursor-pointer select-none">
+            <!-- Microphone Icon -->
+            <svg id="micIcon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-8 h-8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 0 3-3v-6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" />
+            </svg>
+            <!-- Stop Icon (Hidden initially) -->
+            <svg id="stopIcon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-8 h-8 hidden">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.25h13.5v13.5H5.25z" />
+            </svg>
+        </button>
+    </footer>
+
+    <!-- Core App Logic -->
+    <script>
+        // Check browser compatibility
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        
+        if (!SpeechRecognition) {
+            alert("Your browser doesn't support built-in voice typing. Please use Google Chrome or Safari.");
+        }
+
+        const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+        const recordBtn = document.getElementById('recordBtn');
+        const textbox = document.getElementById('textbox');
+        const langSelect = document.getElementById('langSelect');
+        const statusText = document.getElementById('statusText');
+        const statusDot = document.getElementById('statusDot');
+        const micIcon = document.getElementById('micIcon');
+        const stopIcon = document.getElementById('stopIcon');
+        const copyBtn = document.getElementById('copyBtn');
+        const clearBtn = document.getElementById('clearBtn');
+
+        let isRecording = false;
+
+        if (recognition) {
+            recognition.continuous = true;
+            recognition.interimResults = true;
+
+            // Handle actual transcription stream
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let finalTranscript = '';
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript + ' ';
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+                
+                // Append final text or show what's being typed live
+                if (finalTranscript) {
+                    textbox.value += finalTranscript;
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.error(event.error);
+                stopRecording();
+                statusText.innerText = "Error: " + event.error;
+            };
+
+            recognition.onend = () => {
+                if (isRecording) {
+                    // Prevent random cut-offs if the user stops speaking briefly
+                    recognition.start();
+                }
+            };
+        }
+
+        function startRecording() {
+            if (!recognition) return;
+            isRecording = true;
+            recognition.lang = langSelect.value;
+            recognition.start();
+
+            // UI Changes
+            recordBtn.classList.replace('bg-indigo-600', 'bg-red-600');
+            recordBtn.classList.replace('hover:bg-indigo-700', 'hover:bg-red-700');
+            recordBtn.classList.add('pulse');
+            micIcon.classList.add('hidden');
+            stopIcon.classList.remove('hidden');
+            
+            statusText.innerText = "Listening...";
+            statusDot.className = "w-2 h-2 rounded-full bg-red-500 animate-ping";
+        }
+
+        function stopRecording() {
+            if (!recognition) return;
+            isRecording = false;
+            recognition.stop();
+
+            // UI Changes
+            recordBtn.classList.replace('bg-red-600', 'bg-indigo-600');
+            recordBtn.classList.replace('hover:bg-red-700', 'hover:bg-indigo-700');
+            recordBtn.classList.remove('pulse');
+            micIcon.classList.remove('hidden');
+            stopIcon.classList.add('hidden');
+
+            statusText.innerText = "Stopped";
+            statusDot.className = "w-2 h-2 rounded-full bg-slate-300";
+        }
+
+        recordBtn.addEventListener('click', () => {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        });
+
+        copyBtn.addEventListener('click', () => {
+            if (!textbox.value.trim()) return;
+            navigator.clipboard.writeText(textbox.value);
+            const originalText = copyBtn.innerText;
+            copyBtn.innerText = "Copied! ✓";
+            setTimeout(() => copyBtn.innerText = originalText, 2000);
+        });
+
+        clearBtn.addEventListener('click', () => {
+            if (confirm("Clear your text?")) {
+                textbox.value = '';
+            }
+        });
+    </script>
+</body>
+</html>
